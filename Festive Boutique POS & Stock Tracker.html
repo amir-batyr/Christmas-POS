@@ -1,0 +1,1244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Winter & Bloom Boutique — POS & Stock Tracker</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono for tabular numbers/receipts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        pine: {
+                            50: '#f2f7f5',
+                            100: '#dfece6',
+                            600: '#1e5641',
+                            700: '#164232',
+                            800: '#113327',
+                            900: '#0b221a',
+                        },
+                        berry: {
+                            500: '#d93848',
+                            600: '#b82534',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom scrollbar for clean POS aesthetic */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        /* Tactile button press effect */
+        .pos-card:active:not(:disabled) {
+            transform: scale(0.97);
+        }
+        /* Subtle entrance animation for toast & modal */
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(12px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-slide-up {
+            animation: slideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans antialiased min-h-screen flex flex-col selection:bg-pine-600 selection:text-white">
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-pine-800 text-white shadow-md sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+            <!-- Brand Identity -->
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-pine-600 border border-pine-100/20 flex items-center justify-center text-xl shadow-inner">
+                    ✨
+                </div>
+                <div>
+                    <h1 class="font-bold text-base sm:text-lg leading-tight tracking-tight">Winter & Bloom POS</h1>
+                    <p class="text-xs text-pine-100/80 hidden sm:block">Gift Shop Checkout & Stock Control</p>
+                </div>
+            </div>
+
+            <!-- View Switcher Tabs -->
+            <nav class="flex bg-pine-900/70 p-1 rounded-xl border border-white/10" role="tablist">
+                <button id="tab-pos" onclick="switchView('pos')" role="tab" aria-selected="true"
+                    class="px-3 sm:px-5 py-2 rounded-lg text-sm font-semibold transition-all flex items-center gap-2 bg-white text-pine-900 shadow-sm">
+                    <span>🛒</span>
+                    <span>Cashier POS</span>
+                </button>
+                <button id="tab-admin" onclick="switchView('admin')" role="tab" aria-selected="false"
+                    class="px-3 sm:px-5 py-2 rounded-lg text-sm font-semibold transition-all flex items-center gap-2 text-pine-100 hover:text-white relative">
+                    <span>📦</span>
+                    <span>Stock & Sales</span>
+                    <span id="low-stock-dot" class="hidden w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-pine-900"></span>
+                </button>
+            </nav>
+
+            <!-- Live Quick Stats (Desktop) -->
+            <div class="hidden md:flex items-center gap-4 text-sm">
+                <div class="text-right">
+                    <div class="text-xs text-pine-100/75">Today's Revenue</div>
+                    <div id="header-revenue" class="font-mono font-bold text-emerald-300 text-base">£0.00</div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5">
+
+        <!-- ========================================== -->
+        <!-- VIEW 1: CASHIER POINT OF SALE (POS)        -->
+        <!-- ========================================== -->
+        <section id="view-pos" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            
+            <!-- Left Column: Product Catalog Grid (7 cols on lg) -->
+            <div class="lg:col-span-7 xl:col-span-8 flex flex-col gap-4">
+                <!-- Filter & Search Bar -->
+                <div class="bg-white p-3.5 rounded-2xl shadow-sm border border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
+                    <div class="relative flex-1 min-w-[200px]">
+                        <span class="absolute inset-y-0 left-3 flex items-center text-slate-400">🔍</span>
+                        <input type="text" id="pos-search" oninput="renderPosGrid()" placeholder="Search gift items..."
+                            class="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-pine-600 focus:bg-white transition">
+                    </div>
+                    <div class="flex items-center gap-2 text-xs font-medium text-slate-500">
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200/60">
+                            <span class="w-2 h-2 rounded-full bg-emerald-500"></span> In Stock
+                        </span>
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200/60">
+                            <span class="w-2 h-2 rounded-full bg-amber-500"></span> Low (&le;5)
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Product Cards Grid -->
+                <div id="pos-product-grid" class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3.5">
+                    <!-- Populated dynamically via JS -->
+                </div>
+            </div>
+
+            <!-- Right Column: Active Checkout Cart & Payment (5 cols on lg) -->
+            <div class="lg:col-span-5 xl:col-span-4 bg-white rounded-2xl shadow-md border border-slate-200/90 flex flex-col lg:sticky lg:top-20 overflow-hidden">
+                <!-- Cart Header -->
+                <div class="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <h2 class="font-bold text-slate-800 text-base">Current Order</h2>
+                        <span id="cart-item-count" class="px-2 py-0.5 text-xs font-bold bg-pine-100 text-pine-800 rounded-full">0 items</span>
+                    </div>
+                    <button onclick="clearCart()" id="btn-clear-cart" class="text-xs font-semibold text-slate-400 hover:text-berry-600 transition disabled:opacity-40" disabled>
+                        Clear All
+                    </button>
+                </div>
+
+                <!-- Cart Items List -->
+                <div id="cart-items-container" class="p-4 flex-1 max-h-[340px] overflow-y-auto divide-y divide-slate-100">
+                    <!-- Empty State or Line Items injected by JS -->
+                </div>
+
+                <!-- Totals & Payment Section -->
+                <div class="p-5 bg-slate-50/80 border-t border-slate-200 space-y-4">
+                    
+                    <!-- Optional Discount Row -->
+                    <div class="flex items-center justify-between text-sm">
+                        <label class="flex items-center gap-2 cursor-pointer select-none text-slate-600 font-medium">
+                            <input type="checkbox" id="discount-toggle" onchange="toggleDiscount()" class="w-4 h-4 rounded text-pine-600 focus:ring-pine-600">
+                            <span>Apply Discount</span>
+                        </label>
+                        <div id="discount-input-group" class="hidden flex items-center gap-1.5">
+                            <input type="number" id="discount-percent" value="10" min="0" max="100" oninput="updateCartTotals()"
+                                class="w-16 px-2 py-1 text-right font-mono text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-pine-600">
+                            <span class="text-slate-500 font-semibold">%</span>
+                        </div>
+                    </div>
+
+                    <!-- Price Breakdown -->
+                    <div class="space-y-1.5 pt-2 border-t border-slate-200/80 text-sm">
+                        <div class="flex justify-between text-slate-500">
+                            <span>Subtotal</span>
+                            <span id="cart-subtotal" class="font-mono font-medium">£0.00</span>
+                        </div>
+                        <div id="cart-discount-row" class="hidden flex justify-between text-emerald-600 font-medium">
+                            <span>Discount (<span id="discount-label-pct">10</span>%)</span>
+                            <span id="cart-discount-amount" class="font-mono">-£0.00</span>
+                        </div>
+                        <div class="flex justify-between items-baseline pt-2 border-t border-slate-200">
+                            <span class="text-base font-bold text-slate-900">Total Due</span>
+                            <span id="cart-total" class="text-2xl font-extrabold font-mono text-pine-700">£0.00</span>
+                        </div>
+                    </div>
+
+                    <!-- Payment Method Selector -->
+                    <div class="space-y-2.5 pt-1">
+                        <div class="grid grid-cols-2 gap-2 p-1 bg-slate-200/70 rounded-xl">
+                            <button type="button" id="pay-method-cash" onclick="setPaymentMethod('cash')"
+                                class="py-1.5 px-3 rounded-lg text-xs font-bold transition bg-white text-slate-900 shadow-sm">
+                                💷 Cash Payment
+                            </button>
+                            <button type="button" id="pay-method-card" onclick="setPaymentMethod('card')"
+                                class="py-1.5 px-3 rounded-lg text-xs font-bold transition text-slate-600 hover:text-slate-900">
+                                💳 Card / Contactless
+                            </button>
+                        </div>
+
+                        <!-- Cash Tendered Calculator -->
+                        <div id="cash-calculator-box" class="bg-white p-3 rounded-xl border border-slate-200 space-y-2.5">
+                            <div class="flex items-center justify-between gap-2">
+                                <label for="cash-tendered" class="text-xs font-semibold text-slate-600">Cash Tendered (£)</label>
+                                <input type="number" id="cash-tendered" step="0.01" min="0" placeholder="0.00" oninput="calculateChange()"
+                                    class="w-28 px-2.5 py-1.5 text-right font-mono font-bold text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-pine-600">
+                            </div>
+                            <!-- Quick Cash Denomination Chips -->
+                            <div class="flex flex-wrap gap-1.5">
+                                <button type="button" onclick="setQuickCash('exact')" class="px-2 py-1 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md transition">Exact</button>
+                                <button type="button" onclick="setQuickCash(5)" class="px-2 py-1 text-xs font-mono font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md transition">£5</button>
+                                <button type="button" onclick="setQuickCash(10)" class="px-2 py-1 text-xs font-mono font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md transition">£10</button>
+                                <button type="button" onclick="setQuickCash(20)" class="px-2 py-1 text-xs font-mono font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md transition">£20</button>
+                            </div>
+                            <div class="flex justify-between items-center pt-1.5 border-t border-slate-100">
+                                <span class="text-xs font-semibold text-slate-500">Change Due:</span>
+                                <span id="change-due" class="font-mono font-bold text-base text-slate-800">£0.00</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Primary Complete Sale CTA -->
+                    <button id="btn-complete-sale" onclick="completeSale()" disabled
+                        class="w-full py-3.5 px-5 rounded-xl font-bold text-white bg-pine-600 hover:bg-pine-700 active:bg-pine-800 disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed shadow-sm transition-all flex items-center justify-center gap-2 text-base">
+                        <span>Complete Sale</span>
+                        <span>✓</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- VIEW 2: INVENTORY & SALES HISTORY          -->
+        <!-- ========================================== -->
+        <section id="view-admin" class="hidden space-y-6">
+            
+            <!-- KPI Summary Cards -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+                    <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Revenue</div>
+                    <div id="kpi-revenue" class="mt-1 text-2xl font-extrabold font-mono text-pine-700">£0.00</div>
+                    <div id="kpi-tx-count" class="mt-1 text-xs text-slate-500">0 completed sales</div>
+                </div>
+                <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+                    <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Items Sold</div>
+                    <div id="kpi-items-sold" class="mt-1 text-2xl font-extrabold font-mono text-slate-800">0</div>
+                    <div class="mt-1 text-xs text-slate-500">Units checked out</div>
+                </div>
+                <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+                    <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Remaining Stock Value</div>
+                    <div id="kpi-stock-value" class="mt-1 text-2xl font-extrabold font-mono text-slate-800">£0.00</div>
+                    <div id="kpi-total-units" class="mt-1 text-xs text-slate-500">0 units in shop</div>
+                </div>
+                <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+                    <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Low Stock Alerts</div>
+                    <div id="kpi-low-stock" class="mt-1 text-2xl font-extrabold font-mono text-amber-600">0</div>
+                    <div class="mt-1 text-xs text-slate-500">Items with &le; 5 left</div>
+                </div>
+            </div>
+
+            <!-- Inventory Management Panel -->
+            <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
+                <div class="p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                        <h2 class="text-lg font-bold text-slate-800">Inventory & Pricing Control</h2>
+                        <p class="text-xs text-slate-500">Edit prices (£) or adjust stock counts directly. Changes save automatically.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <button onclick="openAddProductModal()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-pine-600 hover:bg-pine-700 text-white transition flex items-center gap-1.5 shadow-sm">
+                            <span>+ Add Product</span>
+                        </button>
+                        <button onclick="exportDataCSV()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+                            Export CSV
+                        </button>
+                        <button onclick="openResetModal()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/60 transition">
+                            Reset Demo Data
+                        </button>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-xs font-bold uppercase tracking-wider text-slate-500">
+                                <th class="py-3.5 px-5">Product</th>
+                                <th class="py-3.5 px-4">Unit Price (£)</th>
+                                <th class="py-3.5 px-4">Current Stock</th>
+                                <th class="py-3.5 px-4">Quick Restock</th>
+                                <th class="py-3.5 px-4">Status</th>
+                                <th class="py-3.5 px-5 text-right">Stock Value</th>
+                            </tr>
+                        </thead>
+                        <tbody id="inventory-table-body" class="divide-y divide-slate-100 text-sm">
+                            <!-- Rows injected dynamically via JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Sales History Log -->
+            <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
+                <div class="p-5 border-b border-slate-200 flex items-center justify-between">
+                    <div>
+                        <h2 class="text-lg font-bold text-slate-800">Sales Transaction Log</h2>
+                        <p class="text-xs text-slate-500">Recent checkouts. Voiding a sale automatically restores items back into stock.</p>
+                    </div>
+                </div>
+                <div id="sales-log-container" class="divide-y divide-slate-100">
+                    <!-- Sales history items injected dynamically via JS -->
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ========================================== -->
+    <!-- MODALS & TOAST NOTIFICATIONS               -->
+    <!-- ========================================== -->
+
+    <!-- Toast Notification Banner -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Modal: Add New Custom Product -->
+    <div id="modal-add-product" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 animate-slide-up">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold text-slate-800">Add New Shop Item</h3>
+                <button onclick="closeAddProductModal()" class="text-slate-400 hover:text-slate-600 text-xl leading-none">&times;</button>
+            </div>
+            <form onsubmit="handleAddProduct(event)" class="space-y-4">
+                <div class="grid grid-cols-4 gap-3">
+                    <div class="col-span-1">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Icon</label>
+                        <input type="text" id="new-prod-emoji" value="🎁" maxlength="4" required
+                            class="w-full px-3 py-2 text-center text-xl border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-pine-600">
+                    </div>
+                    <div class="col-span-3">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Product Name</label>
+                        <input type="text" id="new-prod-name" placeholder="e.g. Gift Box" required
+                            class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-pine-600">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Price (£ GBP)</label>
+                        <input type="number" id="new-prod-price" step="0.01" min="0.01" placeholder="4.50" required
+                            class="w-full px-3.5 py-2 font-mono text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-pine-600">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Initial Stock</label>
+                        <input type="number" id="new-prod-stock" step="1" min="0" value="15" required
+                            class="w-full px-3.5 py-2 font-mono text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-pine-600">
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeAddProductModal()" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition">Cancel</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl text-sm font-bold text-white bg-pine-600 hover:bg-pine-700 transition">Add to Inventory</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Confirm Reset Demo Data -->
+    <div id="modal-reset" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl border border-slate-200 animate-slide-up">
+            <h3 class="text-lg font-bold text-slate-800">Reset Demo Data?</h3>
+            <p class="mt-2 text-sm text-slate-600">This will restore the default 7 festive items (Snowflake, Wreath, Flower, Bear, Candy Cane, Bouquet, Bows) with default prices and stock, and clear all sales history.</p>
+            <div class="mt-5 flex justify-end gap-2">
+                <button onclick="closeResetModal()" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition">Cancel</button>
+                <button onclick="confirmResetData()" class="px-4 py-2 rounded-xl text-sm font-bold text-white bg-berry-600 hover:bg-berry-500 transition">Yes, Reset Everything</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Sale Receipt Summary -->
+    <div id="modal-receipt" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl border border-slate-200 animate-slide-up">
+            <div class="text-center pb-4 border-b border-dashed border-slate-300">
+                <div class="w-12 h-12 mx-auto mb-2 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-2xl">✓</div>
+                <h3 class="text-lg font-extrabold text-slate-900">Sale Complete!</h3>
+                <p id="receipt-meta" class="text-xs text-slate-500 font-mono mt-0.5"></p>
+            </div>
+            <div id="receipt-items" class="py-4 space-y-2 text-sm border-b border-dashed border-slate-300">
+                <!-- Receipt lines injected via JS -->
+            </div>
+            <div id="receipt-totals" class="py-3 space-y-1 text-sm">
+                <!-- Receipt totals injected via JS -->
+            </div>
+            <button onclick="closeReceiptModal()" class="mt-4 w-full py-2.5 rounded-xl font-bold text-white bg-pine-700 hover:bg-pine-800 transition">
+                Next Customer
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // =========================================================================
+        // 1. STATE & DEFAULT INVENTORY CONFIGURATION
+        // =========================================================================
+        const STORAGE_KEYS = {
+            INVENTORY: 'festive_pos_inventory_v1',
+            SALES: 'festive_pos_sales_v1'
+        };
+
+        const DEFAULT_INVENTORY = [
+            { id: 'item-snowflake', name: 'Snowflake', emoji: '❄️', price: 2.50, stock: 24 },
+            { id: 'item-wreath', name: 'Wreath', emoji: '🎄', price: 12.00, stock: 8 },
+            { id: 'item-flower', name: 'Flower', emoji: '🌸', price: 3.50, stock: 18 },
+            { id: 'item-bear', name: 'Bear', emoji: '🧸', price: 9.50, stock: 5 },
+            { id: 'item-candycane', name: 'Candy Cane', emoji: '🍬', price: 1.25, stock: 40 },
+            { id: 'item-bouquet', name: 'Bouquet', emoji: '💐', price: 15.00, stock: 6 },
+            { id: 'item-bows', name: 'Bows', emoji: '🎀', price: 2.00, stock: 30 }
+        ];
+
+        let inventory = [];
+        let salesHistory = [];
+        let cart = []; // Array of { id, qty }
+        let paymentMethod = 'cash'; // 'cash' | 'card'
+
+        // =========================================================================
+        // 2. INITIALIZATION & PERSISTENCE
+        // =========================================================================
+        function initApp() {
+            loadState();
+            renderAll();
+        }
+
+        function loadState() {
+            try {
+                const savedInv = localStorage.getItem(STORAGE_KEYS.INVENTORY);
+                const savedSales = localStorage.getItem(STORAGE_KEYS.SALES);
+
+                if (savedInv) {
+                    inventory = JSON.parse(savedInv);
+                } else {
+                    inventory = JSON.parse(JSON.stringify(DEFAULT_INVENTORY));
+                    saveInventory();
+                }
+
+                salesHistory = savedSales ? JSON.parse(savedSales) : [];
+            } catch (err) {
+                console.error('Failed to load state from localStorage:', err);
+                inventory = JSON.parse(JSON.stringify(DEFAULT_INVENTORY));
+                salesHistory = [];
+            }
+        }
+
+        function saveInventory() {
+            try {
+                localStorage.setItem(STORAGE_KEYS.INVENTORY, JSON.stringify(inventory));
+            } catch (e) {
+                console.error('Storage error:', e);
+            }
+        }
+
+        function saveSales() {
+            try {
+                localStorage.setItem(STORAGE_KEYS.SALES, JSON.stringify(salesHistory));
+            } catch (e) {
+                console.error('Storage error:', e);
+            }
+        }
+
+        function formatGBP(amount) {
+            return '£' + Number(amount || 0).toFixed(2);
+        }
+
+        function renderAll() {
+            renderPosGrid();
+            renderCart();
+            renderInventoryTable();
+            renderSalesLog();
+            updateKPIs();
+        }
+
+        // =========================================================================
+        // 3. VIEW NAVIGATION
+        // =========================================================================
+        function switchView(viewName) {
+            const posSection = document.getElementById('view-pos');
+            const adminSection = document.getElementById('view-admin');
+            const tabPos = document.getElementById('tab-pos');
+            const tabAdmin = document.getElementById('tab-admin');
+
+            if (viewName === 'pos') {
+                posSection.classList.remove('hidden');
+                adminSection.classList.add('hidden');
+                tabPos.className = 'px-3 sm:px-5 py-2 rounded-lg text-sm font-semibold transition-all flex items-center gap-2 bg-white text-pine-900 shadow-sm';
+                tabAdmin.className = 'px-3 sm:px-5 py-2 rounded-lg text-sm font-semibold transition-all flex items-center gap-2 text-pine-100 hover:text-white relative';
+                renderPosGrid();
+                renderCart();
+            } else {
+                posSection.classList.add('hidden');
+                adminSection.classList.remove('hidden');
+                tabAdmin.className = 'px-3 sm:px-5 py-2 rounded-lg text-sm font-semibold transition-all flex items-center gap-2 bg-white text-pine-900 shadow-sm relative';
+                tabPos.className = 'px-3 sm:px-5 py-2 rounded-lg text-sm font-semibold transition-all flex items-center gap-2 text-pine-100 hover:text-white';
+                renderInventoryTable();
+                renderSalesLog();
+                updateKPIs();
+            }
+        }
+
+        // =========================================================================
+        // 4. CASHIER POS GRID & CART LOGIC
+        // =========================================================================
+        function renderPosGrid() {
+            const grid = document.getElementById('pos-product-grid');
+            const searchQuery = (document.getElementById('pos-search').value || '').toLowerCase().trim();
+
+            const filtered = inventory.filter(item =>
+                item.name.toLowerCase().includes(searchQuery)
+            );
+
+            if (filtered.length === 0) {
+                grid.innerHTML = `
+                    <div class="col-span-full bg-white rounded-2xl p-10 text-center border border-slate-200">
+                        <div class="text-3xl mb-2">🔍</div>
+                        <p class="text-slate-600 font-semibold">No products match "${searchQuery}"</p>
+                    </div>
+                `;
+                return;
+            }
+
+            grid.innerHTML = filtered.map(item => {
+                const inCartObj = cart.find(c => c.id === item.id);
+                const qtyInCart = inCartObj ? inCartObj.qty : 0;
+                const remainingAvailable = item.stock - qtyInCart;
+                const isOutOfStock = remainingAvailable <= 0;
+                const isLowStock = item.stock > 0 && item.stock <= 5;
+
+                let badgeClass = 'bg-emerald-50 text-emerald-700 border-emerald-200';
+                let badgeText = `${item.stock} left`;
+
+                if (item.stock === 0) {
+                    badgeClass = 'bg-rose-100 text-rose-700 border-rose-200';
+                    badgeText = 'Out of stock';
+                } else if (remainingAvailable === 0) {
+                    badgeClass = 'bg-amber-100 text-amber-800 border-amber-200';
+                    badgeText = 'Max in cart';
+                } else if (isLowStock) {
+                    badgeClass = 'bg-amber-50 text-amber-700 border-amber-200';
+                    badgeText = `Low: ${item.stock} left`;
+                }
+
+                return `
+                    <button type="button"
+                        onclick="addToCart('${item.id}')"
+                        ${isOutOfStock ? 'disabled' : ''}
+                        class="pos-card group relative bg-white rounded-2xl p-4 border text-left transition-all flex flex-col justify-between shadow-xs
+                        ${isOutOfStock
+                            ? 'border-slate-200 opacity-60 cursor-not-allowed bg-slate-50'
+                            : 'border-slate-200/90 hover:border-pine-600 hover:shadow-md cursor-pointer'}">
+                        
+                        <!-- Cart quantity pill if active in cart -->
+                        ${qtyInCart > 0 ? `
+                            <span class="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-pine-600 text-white font-mono text-xs font-bold flex items-center justify-center shadow-md ring-2 ring-white">
+                                ${qtyInCart}
+                            </span>
+                        ` : ''}
+
+                        <div class="flex items-start justify-between gap-2 mb-3">
+                            <div class="w-12 h-12 rounded-2xl bg-slate-50 group-hover:bg-pine-50 flex items-center justify-center text-3xl transition-colors">
+                                ${item.emoji}
+                            </div>
+                            <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold border ${badgeClass}">
+                                ${badgeText}
+                            </span>
+                        </div>
+
+                        <div>
+                            <h3 class="font-bold text-slate-800 text-sm sm:text-base group-hover:text-pine-700 transition-colors truncate">
+                                ${item.name}
+                            </h3>
+                            <div class="mt-1 flex items-center justify-between">
+                                <span class="font-mono font-extrabold text-base sm:text-lg text-slate-900">
+                                    ${formatGBP(item.price)}
+                                </span>
+                                ${!isOutOfStock ? `
+                                    <span class="text-xs font-semibold text-pine-600 opacity-0 group-hover:opacity-100 transition-opacity">
+                                        + Add
+                                    </span>
+                                ` : ''}
+                            </div>
+                        </div>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function addToCart(productId) {
+            const product = inventory.find(p => p.id === productId);
+            if (!product) return;
+
+            const existing = cart.find(c => c.id === productId);
+            const currentQty = existing ? existing.qty : 0;
+
+            if (currentQty >= product.stock) {
+                showToast(`Cannot add more ${product.name} — stock limit reached.`, 'warning');
+                return;
+            }
+
+            if (existing) {
+                existing.qty += 1;
+            } else {
+                cart.push({ id: productId, qty: 1 });
+            }
+
+            renderPosGrid();
+            renderCart();
+        }
+
+        function updateCartQty(productId, delta) {
+            const product = inventory.find(p => p.id === productId);
+            const index = cart.findIndex(c => c.id === productId);
+            if (index === -1 || !product) return;
+
+            const newQty = cart[index].qty + delta;
+
+            if (newQty <= 0) {
+                cart.splice(index, 1);
+            } else if (newQty > product.stock) {
+                showToast(`Only ${product.stock} ${product.name}(s) available in stock.`, 'warning');
+                return;
+            } else {
+                cart[index].qty = newQty;
+            }
+
+            renderPosGrid();
+            renderCart();
+        }
+
+        function removeFromCart(productId) {
+            cart = cart.filter(c => c.id !== productId);
+            renderPosGrid();
+            renderCart();
+        }
+
+        function clearCart() {
+            cart = [];
+            document.getElementById('cash-tendered').value = '';
+            renderPosGrid();
+            renderCart();
+        }
+
+        function renderCart() {
+            const container = document.getElementById('cart-items-container');
+            const countBadge = document.getElementById('cart-item-count');
+            const clearBtn = document.getElementById('btn-clear-cart');
+            const completeBtn = document.getElementById('btn-complete-sale');
+
+            const totalUnits = cart.reduce((sum, item) => sum + item.qty, 0);
+            countBadge.textContent = `${totalUnits} ${totalUnits === 1 ? 'item' : 'items'}`;
+            clearBtn.disabled = cart.length === 0;
+            completeBtn.disabled = cart.length === 0;
+
+            if (cart.length === 0) {
+                container.innerHTML = `
+                    <div class="py-10 text-center text-slate-400">
+                        <div class="text-3xl mb-2">🛍️</div>
+                        <p class="text-sm font-medium text-slate-500">Basket is empty</p>
+                        <p class="text-xs mt-0.5">Tap any product on the left to start an order</p>
+                    </div>
+                `;
+            } else {
+                container.innerHTML = cart.map(entry => {
+                    const product = inventory.find(p => p.id === entry.id);
+                    if (!product) return '';
+                    const lineTotal = product.price * entry.qty;
+                    const atMax = entry.qty >= product.stock;
+
+                    return `
+                        <div class="py-3 flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <span class="text-xl shrink-0">${product.emoji}</span>
+                                <div class="min-w-0">
+                                    <div class="font-semibold text-sm text-slate-800 truncate">${product.name}</div>
+                                    <div class="text-xs font-mono text-slate-400">${formatGBP(product.price)} each</div>
+                                </div>
+                            </div>
+
+                            <div class="flex items-center gap-2 shrink-0">
+                                <!-- Quantity Stepper -->
+                                <div class="flex items-center bg-slate-100 rounded-lg border border-slate-200">
+                                    <button type="button" onclick="updateCartQty('${product.id}', -1)"
+                                        class="w-7 h-7 flex items-center justify-center font-bold text-slate-600 hover:bg-slate-200 rounded-l-lg transition">
+                                        &minus;
+                                    </button>
+                                    <span class="w-7 text-center font-mono text-xs font-bold text-slate-800">${entry.qty}</span>
+                                    <button type="button" onclick="updateCartQty('${product.id}', 1)" ${atMax ? 'disabled' : ''}
+                                        class="w-7 h-7 flex items-center justify-center font-bold text-slate-600 hover:bg-slate-200 disabled:opacity-30 rounded-r-lg transition">
+                                        +
+                                    </button>
+                                </div>
+
+                                <div class="w-16 text-right font-mono font-bold text-sm text-slate-800">
+                                    ${formatGBP(lineTotal)}
+                                </div>
+
+                                <button type="button" onclick="removeFromCart('${product.id}')" title="Remove item"
+                                    class="text-slate-300 hover:text-berry-600 p-1 transition">
+                                    ✕
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            updateCartTotals();
+        }
+
+        // =========================================================================
+        // 5. CHECKOUT CALCULATIONS & SALE COMPLETION
+        // =========================================================================
+        function toggleDiscount() {
+            const isChecked = document.getElementById('discount-toggle').checked;
+            const inputGroup = document.getElementById('discount-input-group');
+            if (isChecked) {
+                inputGroup.classList.remove('hidden');
+            } else {
+                inputGroup.classList.add('hidden');
+            }
+            updateCartTotals();
+        }
+
+        function getCartFinancials() {
+            const subtotal = cart.reduce((sum, entry) => {
+                const product = inventory.find(p => p.id === entry.id);
+                return sum + (product ? product.price * entry.qty : 0);
+            }, 0);
+
+            const discountEnabled = document.getElementById('discount-toggle').checked;
+            let discountPct = 0;
+            if (discountEnabled) {
+                discountPct = Math.min(100, Math.max(0, parseFloat(document.getElementById('discount-percent').value) || 0));
+            }
+
+            const discountAmount = subtotal * (discountPct / 100);
+            const total = Math.max(0, subtotal - discountAmount);
+
+            return { subtotal, discountEnabled, discountPct, discountAmount, total };
+        }
+
+        function updateCartTotals() {
+            const { subtotal, discountEnabled, discountPct, discountAmount, total } = getCartFinancials();
+
+            document.getElementById('cart-subtotal').textContent = formatGBP(subtotal);
+            document.getElementById('cart-total').textContent = formatGBP(total);
+
+            const discountRow = document.getElementById('cart-discount-row');
+            if (discountEnabled && discountPct > 0 && subtotal > 0) {
+                discountRow.classList.remove('hidden');
+                document.getElementById('discount-label-pct').textContent = discountPct;
+                document.getElementById('cart-discount-amount').textContent = '-' + formatGBP(discountAmount);
+            } else {
+                discountRow.classList.add('hidden');
+            }
+
+            calculateChange();
+        }
+
+        function setPaymentMethod(method) {
+            paymentMethod = method;
+            const btnCash = document.getElementById('pay-method-cash');
+            const btnCard = document.getElementById('pay-method-card');
+            const cashBox = document.getElementById('cash-calculator-box');
+
+            if (method === 'cash') {
+                btnCash.className = 'py-1.5 px-3 rounded-lg text-xs font-bold transition bg-white text-slate-900 shadow-sm';
+                btnCard.className = 'py-1.5 px-3 rounded-lg text-xs font-bold transition text-slate-600 hover:text-slate-900';
+                cashBox.classList.remove('hidden');
+            } else {
+                btnCard.className = 'py-1.5 px-3 rounded-lg text-xs font-bold transition bg-white text-slate-900 shadow-sm';
+                btnCash.className = 'py-1.5 px-3 rounded-lg text-xs font-bold transition text-slate-600 hover:text-slate-900';
+                cashBox.classList.add('hidden');
+            }
+        }
+
+        function setQuickCash(value) {
+            const { total } = getCartFinancials();
+            const input = document.getElementById('cash-tendered');
+            if (value === 'exact') {
+                input.value = total.toFixed(2);
+            } else {
+                input.value = Number(value).toFixed(2);
+            }
+            calculateChange();
+        }
+
+        function calculateChange() {
+            const { total } = getCartFinancials();
+            const tenderedVal = parseFloat(document.getElementById('cash-tendered').value);
+            const changeEl = document.getElementById('change-due');
+
+            if (isNaN(tenderedVal) || tenderedVal === 0) {
+                changeEl.textContent = '£0.00';
+                changeEl.className = 'font-mono font-bold text-base text-slate-800';
+                return;
+            }
+
+            const diff = tenderedVal - total;
+            if (diff < -0.001) {
+                changeEl.textContent = `Short ${formatGBP(Math.abs(diff))}`;
+                changeEl.className = 'font-mono font-bold text-sm text-berry-600';
+            } else {
+                changeEl.textContent = formatGBP(Math.max(0, diff));
+                changeEl.className = 'font-mono font-bold text-base text-emerald-600';
+            }
+        }
+
+        function completeSale() {
+            if (cart.length === 0) return;
+
+            const { subtotal, discountPct, discountAmount, total } = getCartFinancials();
+            const tenderedVal = parseFloat(document.getElementById('cash-tendered').value) || 0;
+
+            // Validate cash tendered if entered and insufficient
+            if (paymentMethod === 'cash' && tenderedVal > 0 && tenderedVal + 0.001 < total) {
+                showToast('Cash tendered is less than the total due.', 'warning');
+                return;
+            }
+
+            // Verify stock availability before committing
+            for (const entry of cart) {
+                const prod = inventory.find(p => p.id === entry.id);
+                if (!prod || prod.stock < entry.qty) {
+                    showToast(`Insufficient stock for ${prod ? prod.name : 'item'}.`, 'warning');
+                    return;
+                }
+            }
+
+            // Deduct stock and build itemized snapshot
+            const soldItemsSnapshot = cart.map(entry => {
+                const prod = inventory.find(p => p.id === entry.id);
+                prod.stock -= entry.qty;
+                return {
+                    id: prod.id,
+                    name: prod.name,
+                    emoji: prod.emoji,
+                    unitPrice: prod.price,
+                    qty: entry.qty,
+                    lineTotal: prod.price * entry.qty
+                };
+            });
+
+            const cashReceived = paymentMethod === 'cash' ? (tenderedVal > 0 ? tenderedVal : total) : total;
+            const changeGiven = paymentMethod === 'cash' ? Math.max(0, cashReceived - total) : 0;
+
+            const txRecord = {
+                txId: 'TX-' + Date.now().toString().slice(-6),
+                timestamp: new Date().toISOString(),
+                items: soldItemsSnapshot,
+                subtotal,
+                discountPct,
+                discountAmount,
+                total,
+                paymentMethod,
+                cashReceived,
+                changeGiven,
+                voided: false
+            };
+
+            salesHistory.unshift(txRecord);
+            saveInventory();
+            saveSales();
+
+            // Reset cart & discount UI
+            cart = [];
+            document.getElementById('cash-tendered').value = '';
+            document.getElementById('discount-toggle').checked = false;
+            document.getElementById('discount-input-group').classList.add('hidden');
+
+            renderAll();
+            showReceiptModal(txRecord);
+        }
+
+        // =========================================================================
+        // 6. INVENTORY MANAGEMENT & SALES LOG (ADMIN VIEW)
+        // =========================================================================
+        function renderInventoryTable() {
+            const tbody = document.getElementById('inventory-table-body');
+
+            tbody.innerHTML = inventory.map(item => {
+                const stockVal = item.price * item.stock;
+                let statusBadge = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">In Stock</span>`;
+                if (item.stock === 0) {
+                    statusBadge = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-100 text-rose-700 border border-rose-200">Out of Stock</span>`;
+                } else if (item.stock <= 5) {
+                    statusBadge = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200">Low Stock</span>`;
+                }
+
+                return `
+                    <tr class="hover:bg-slate-50/80 transition-colors">
+                        <td class="py-3.5 px-5">
+                            <div class="flex items-center gap-3">
+                                <span class="w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center text-xl">${item.emoji}</span>
+                                <span class="font-bold text-slate-800">${item.name}</span>
+                            </div>
+                        </td>
+                        <td class="py-3.5 px-4">
+                            <div class="relative inline-flex items-center">
+                                <span class="absolute left-2.5 text-slate-400 font-mono text-xs">£</span>
+                                <input type="number" step="0.05" min="0" value="${item.price.toFixed(2)}"
+                                    onchange="updateProductPrice('${item.id}', this.value)"
+                                    class="w-24 pl-6 pr-2 py-1.5 font-mono text-sm font-semibold border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-pine-600">
+                            </div>
+                        </td>
+                        <td class="py-3.5 px-4">
+                            <input type="number" step="1" min="0" value="${item.stock}"
+                                onchange="setProductStock('${item.id}', this.value)"
+                                class="w-20 px-2.5 py-1.5 font-mono text-sm font-bold text-center border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-pine-600">
+                        </td>
+                        <td class="py-3.5 px-4">
+                            <div class="inline-flex items-center gap-1">
+                                <button type="button" onclick="adjustProductStock('${item.id}', -1)"
+                                    class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-slate-700 transition">&minus;</button>
+                                <button type="button" onclick="adjustProductStock('${item.id}', 1)"
+                                    class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-slate-700 transition">+1</button>
+                                <button type="button" onclick="adjustProductStock('${item.id}', 10)"
+                                    class="px-2 h-7 rounded-lg bg-pine-50 hover:bg-pine-100 text-pine-700 text-xs font-bold border border-pine-200 transition">+10</button>
+                            </div>
+                        </td>
+                        <td class="py-3.5 px-4">${statusBadge}</td>
+                        <td class="py-3.5 px-5 text-right font-mono font-semibold text-slate-700">
+                            ${formatGBP(stockVal)}
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function updateProductPrice(productId, rawPrice) {
+            const parsed = parseFloat(rawPrice);
+            if (isNaN(parsed) || parsed < 0) {
+                renderInventoryTable();
+                return;
+            }
+            const product = inventory.find(p => p.id === productId);
+            if (product) {
+                product.price = Math.round(parsed * 100) / 100;
+                saveInventory();
+                renderAll();
+                showToast(`Updated ${product.name} price to ${formatGBP(product.price)}`, 'success');
+            }
+        }
+
+        function setProductStock(productId, rawStock) {
+            const parsed = parseInt(rawStock, 10);
+            if (isNaN(parsed) || parsed < 0) {
+                renderInventoryTable();
+                return;
+            }
+            const product = inventory.find(p => p.id === productId);
+            if (product) {
+                product.stock = parsed;
+                // Clamp cart quantity if stock was lowered below current cart qty
+                const cartItem = cart.find(c => c.id === productId);
+                if (cartItem && cartItem.qty > product.stock) {
+                    if (product.stock === 0) {
+                        cart = cart.filter(c => c.id !== productId);
+                    } else {
+                        cartItem.qty = product.stock;
+                    }
+                }
+                saveInventory();
+                renderAll();
+            }
+        }
+
+        function adjustProductStock(productId, delta) {
+            const product = inventory.find(p => p.id === productId);
+            if (!product) return;
+            const nextVal = Math.max(0, product.stock + delta);
+            setProductStock(productId, nextVal);
+        }
+
+        function renderSalesLog() {
+            const container = document.getElementById('sales-log-container');
+
+            if (salesHistory.length === 0) {
+                container.innerHTML = `
+                    <div class="p-10 text-center text-slate-400">
+                        <div class="text-3xl mb-2">🧾</div>
+                        <p class="text-sm font-medium text-slate-600">No sales recorded yet</p>
+                        <p class="text-xs mt-0.5">Completed transactions from the Cashier POS will appear here.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = salesHistory.map(tx => {
+                const dateObj = new Date(tx.timestamp);
+                const formattedTime = dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) +
+                    ' · ' + dateObj.toLocaleDateString([], { day: 'numeric', month: 'short' });
+                const itemsSummary = tx.items.map(i => `${i.qty}× ${i.emoji} ${i.name}`).join(', ');
+
+                return `
+                    <div class="p-4 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${tx.voided ? 'bg-slate-50 opacity-65' : 'hover:bg-slate-50/70'}">
+                        <div class="space-y-1">
+                            <div class="flex items-center gap-2.5 flex-wrap">
+                                <span class="font-mono text-xs font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700">${tx.txId}</span>
+                                <span class="text-xs text-slate-400">${formattedTime}</span>
+                                <span class="text-xs font-semibold px-2 py-0.5 rounded-full ${tx.paymentMethod === 'cash' ? 'bg-emerald-50 text-emerald-700' : 'bg-sky-50 text-sky-700'}">
+                                    ${tx.paymentMethod === 'cash' ? '💷 Cash' : '💳 Card'}
+                                </span>
+                                ${tx.voided ? '<span class="text-xs font-bold px-2 py-0.5 rounded bg-rose-100 text-rose-700">VOIDED</span>' : ''}
+                            </div>
+                            <p class="text-sm text-slate-700 font-medium">${itemsSummary}</p>
+                        </div>
+
+                        <div class="flex items-center justify-between sm:justify-end gap-4 shrink-0">
+                            <div class="text-right">
+                                <div class="font-mono font-extrabold text-base ${tx.voided ? 'line-through text-slate-400' : 'text-slate-900'}">
+                                    ${formatGBP(tx.total)}
+                                </div>
+                                ${tx.discountPct > 0 ? `<div class="text-[11px] text-emerald-600">Incl. ${tx.discountPct}% off</div>` : ''}
+                            </div>
+                            ${!tx.voided ? `
+                                <button type="button" onclick="voidTransaction('${tx.txId}')"
+                                    class="px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-rose-200 transition">
+                                    Void & Restock
+                                </button>
+                            ` : ''}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function voidTransaction(txId) {
+            const tx = salesHistory.find(t => t.txId === txId);
+            if (!tx || tx.voided) return;
+
+            tx.voided = true;
+            // Restore stock quantities
+            tx.items.forEach(soldItem => {
+                const product = inventory.find(p => p.id === soldItem.id);
+                if (product) {
+                    product.stock += soldItem.qty;
+                }
+            });
+
+            saveInventory();
+            saveSales();
+            renderAll();
+            showToast(`Transaction ${txId} voided & stock restored.`, 'info');
+        }
+
+        function updateKPIs() {
+            const activeSales = salesHistory.filter(tx => !tx.voided);
+            const totalRevenue = activeSales.reduce((sum, tx) => sum + tx.total, 0);
+            const totalItemsSold = activeSales.reduce((sum, tx) =>
+                sum + tx.items.reduce((s, i) => s + i.qty, 0), 0
+            );
+            const stockValue = inventory.reduce((sum, item) => sum + (item.price * item.stock), 0);
+            const totalUnits = inventory.reduce((sum, item) => sum + item.stock, 0);
+            const lowStockCount = inventory.filter(item => item.stock <= 5).length;
+
+            document.getElementById('header-revenue').textContent = formatGBP(totalRevenue);
+            document.getElementById('kpi-revenue').textContent = formatGBP(totalRevenue);
+            document.getElementById('kpi-tx-count').textContent = `${activeSales.length} completed ${activeSales.length === 1 ? 'sale' : 'sales'}`;
+            document.getElementById('kpi-items-sold').textContent = totalItemsSold;
+            document.getElementById('kpi-stock-value').textContent = formatGBP(stockValue);
+            document.getElementById('kpi-total-units').textContent = `${totalUnits} units in shop`;
+            document.getElementById('kpi-low-stock').textContent = lowStockCount;
+
+            // Toggle top nav indicator dot if any item is low on stock
+            const lowStockDot = document.getElementById('low-stock-dot');
+            if (lowStockCount > 0) {
+                lowStockDot.classList.remove('hidden');
+            } else {
+                lowStockDot.classList.add('hidden');
+            }
+        }
+
+        // =========================================================================
+        // 7. MODALS, CSV EXPORT & TOAST HELPERS
+        // =========================================================================
+        function openAddProductModal() {
+            document.getElementById('modal-add-product').classList.remove('hidden');
+            document.getElementById('new-prod-name').focus();
+        }
+
+        function closeAddProductModal() {
+            document.getElementById('modal-add-product').classList.add('hidden');
+        }
+
+        function handleAddProduct(e) {
+            e.preventDefault();
+            const emoji = document.getElementById('new-prod-emoji').value.trim() || '🎁';
+            const name = document.getElementById('new-prod-name').value.trim();
+            const price = parseFloat(document.getElementById('new-prod-price').value);
+            const stock = parseInt(document.getElementById('new-prod-stock').value, 10);
+
+            if (!name || isNaN(price) || isNaN(stock)) return;
+
+            inventory.push({
+                id: 'item-' + Date.now(),
+                name,
+                emoji,
+                price: Math.round(price * 100) / 100,
+                stock: Math.max(0, stock)
+            });
+
+            saveInventory();
+            renderAll();
+            closeAddProductModal();
+
+            // Clear form inputs
+            document.getElementById('new-prod-name').value = '';
+            document.getElementById('new-prod-price').value = '';
+            document.getElementById('new-prod-stock').value = '15';
+
+            showToast(`Added "${name}" to shop inventory.`, 'success');
+        }
+
+        function openResetModal() {
+            document.getElementById('modal-reset').classList.remove('hidden');
+        }
+
+        function closeResetModal() {
+            document.getElementById('modal-reset').classList.add('hidden');
+        }
+
+        function confirmResetData() {
+            inventory = JSON.parse(JSON.stringify(DEFAULT_INVENTORY));
+            salesHistory = [];
+            cart = [];
+            saveInventory();
+            saveSales();
+            renderAll();
+            closeResetModal();
+            showToast('Inventory and sales history reset to defaults.', 'info');
+        }
+
+        function showReceiptModal(tx) {
+            const modal = document.getElementById('modal-receipt');
+            const meta = document.getElementById('receipt-meta');
+            const itemsEl = document.getElementById('receipt-items');
+            const totalsEl = document.getElementById('receipt-totals');
+
+            const timeStr = new Date(tx.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            meta.textContent = `${tx.txId} • ${timeStr} • ${tx.paymentMethod.toUpperCase()}`;
+
+            itemsEl.innerHTML = tx.items.map(i => `
+                <div class="flex justify-between text-slate-700">
+                    <span>${i.qty}× ${i.emoji} ${i.name}</span>
+                    <span class="font-mono font-semibold">${formatGBP(i.lineTotal)}</span>
+                </div>
+            `).join('');
+
+            let totalsHtml = `
+                <div class="flex justify-between text-slate-500">
+                    <span>Subtotal</span>
+                    <span class="font-mono">${formatGBP(tx.subtotal)}</span>
+                </div>
+            `;
+            if (tx.discountPct > 0) {
+                totalsHtml += `
+                    <div class="flex justify-between text-emerald-600">
+                        <span>Discount (${tx.discountPct}%)</span>
+                        <span class="font-mono">-${formatGBP(tx.discountAmount)}</span>
+                    </div>
+                `;
+            }
+            totalsHtml += `
+                <div class="flex justify-between font-extrabold text-base text-slate-900 pt-1">
+                    <span>Total Paid</span>
+                    <span class="font-mono">${formatGBP(tx.total)}</span>
+                </div>
+            `;
+            if (tx.paymentMethod === 'cash') {
+                totalsHtml += `
+                    <div class="flex justify-between text-xs text-slate-500 pt-1">
+                        <span>Cash Tendered</span>
+                        <span class="font-mono">${formatGBP(tx.cashReceived)}</span>
+                    </div>
+                    <div class="flex justify-between text-sm font-bold text-pine-700">
+                        <span>Change Given</span>
+                        <span class="font-mono">${formatGBP(tx.changeGiven)}</span>
+                    </div>
+                `;
+            }
+
+            totalsEl.innerHTML = totalsHtml;
+            modal.classList.remove('hidden');
+        }
+
+        function closeReceiptModal() {
+            document.getElementById('modal-receipt').classList.add('hidden');
+        }
+
+        function exportDataCSV() {
+            const headers = ['Product Name', 'Unit Price (GBP)', 'Current Stock', 'Stock Value (GBP)'];
+            const rows = inventory.map(i => [
+                `"${i.name}"`,
+                i.price.toFixed(2),
+                i.stock,
+                (i.price * i.stock).toFixed(2)
+            ]);
+
+            const csvContent = 'data:text/csv;charset=utf-8,' +
+                [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement('a');
+            link.setAttribute('href', encodedUri);
+            link.setAttribute('download', `shop_inventory_${new Date().toISOString().slice(0, 10)}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            showToast('Inventory CSV downloaded.', 'success');
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+
+            const colors = {
+                success: 'bg-pine-800 text-white border-pine-600',
+                warning: 'bg-amber-600 text-white border-amber-500',
+                info: 'bg-slate-800 text-white border-slate-700'
+            };
+
+            toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-sm font-medium flex items-center gap-2.5 animate-slide-up ${colors[type] || colors.info}`;
+            toast.innerHTML = `<span>${message}</span>`;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transition = 'opacity 0.25s ease';
+                setTimeout(() => toast.remove(), 250);
+            }, 3000);
+        }
+
+        // Boot application on load
+        window.addEventListener('DOMContentLoaded', initApp);
+    </script>
+</body>
+</html>
